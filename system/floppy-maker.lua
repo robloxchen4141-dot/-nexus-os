@@ -67,6 +67,7 @@ local function main()
     {"/home/installer.lua", folder .. "/installer.lua"},
     {"/home/nexus-os/system/graphics.lua", folder .. "/system/graphics.lua"},
     {"/home/nexus-os/system/desktop.lua", folder .. "/system/desktop.lua"},
+    {"/home/nexus-os/system/opensecurity.lua", folder .. "/system/opensecurity.lua"},
     {"/home/nexus-os/system/rescue.lua", folder .. "/system/rescue.lua"}
   }
 
@@ -100,6 +101,7 @@ local files = {
   {"bios.lua", "/home/nexus-bios.lua"},
   {"system/graphics.lua", "/home/nexus-os/system/graphics.lua"},
   {"system/desktop.lua", "/home/nexus-os/system/desktop.lua"},
+  {"system/opensecurity.lua", "/home/nexus-os/system/opensecurity.lua"},
   {"system/rescue.lua", "/home/nexus-os/system/rescue.lua"}
 }
 fs.makeDirectory("/home/nexus-os/system")
