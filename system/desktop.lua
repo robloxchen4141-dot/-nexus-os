@@ -1,281 +1,237 @@
--- NEXUS DESKTOP 3.1
--- Modern responsive facility desktop for OpenComputers / OpenOS.
+-- NEXUS DESKTOP 4.0
+-- RTX PRO visual interface for OpenComputers / OpenOS.
+-- OpenSecurity integration is status-only and read-only.
 
 local component = require("component")
-local computer = require("computer")
 local event = require("event")
-
 local graphics = dofile("/home/nexus-os/system/graphics.lua")
 local C = graphics.colors()
 
-local securityOk, security = pcall(dofile, "/home/nexus-os/system/opensecurity.lua")
-if not securityOk then security = nil end
+pcall(function()
+  local mw, mh = graphics.maxResolution()
+  if mw and mh then graphics.setResolution(mw, mh) end
+end)
 
+local securityOK, security = pcall(dofile, "/home/nexus-os/system/opensecurity.lua")
+if not securityOK then security = nil end
+
+local running, activeWindow, startOpen = true, nil, false
+local mx, my = -1, -1
 local gpu = component.gpu
-local running = true
-local activeWindow = nil
-local startOpen = false
-local hoverX, hoverY = -1, -1
 
-local apps = {
-  "CONTROL CENTER",
-  "HARDWARE MONITOR",
-  "AUDIO CENTER",
-  "SYSTEM SETTINGS",
-  "ABOUT NEXUS",
-  "OPENSECURITY STATUS"
-}
-
-local function size()
-  return graphics.size()
+local function size() return graphics.size() end
+local function txt(x,y,s,fg,bg) graphics.text(x,y,s,fg or C.white,bg) end
+local function inside(x,y,w,h) return mx >= x and mx < x+w and my >= y and my < y+h end
+local function safeScan()
+  if not security or type(security.scan) ~= "function" then return nil, "Module unavailable" end
+  local ok, devices, err = pcall(security.scan)
+  if not ok then return nil, tostring(devices) end
+  if type(devices) ~= "table" then return nil, tostring(err or "Invalid scan result") end
+  return devices, err
 end
 
-local function label(x, y, value, fg, bg)
-  graphics.text(x, y, value, fg or C.white, bg)
+local function header(w)
+  graphics.fill(1,1,w,3,C.panel)
+  graphics.fill(1,3,w,1,C.cyan)
+  txt(2,1,"◆",C.cyan,C.panel)
+  txt(4,1,"N E X U S",C.white,C.panel)
+  txt(16,1,"FACILITY EDITION",C.muted,C.panel)
+  local tag = "DESKTOP 4.0"
+  txt(w-#tag-1,1,tag,C.cyan,C.panel)
+  txt(2,2,"RTX PRO VISUAL INTERFACE",C.muted,C.panel)
 end
 
-local function centered(y, value, fg, bg)
-  graphics.center(y, value, fg or C.white, bg)
+local function footer(w,h)
+  graphics.fill(1,h-1,w,2,C.panel)
+  graphics.fill(1,h-1,w,1,C.panel3)
+  local start = inside(1,h-1,13,2)
+  graphics.button(2,h,"START",8,start)
+  txt(12,h,"● SYSTEM ONLINE",C.green,C.panel)
+  local clock=os.date("%H:%M")
+  txt(w-#clock-1,h,clock,C.white,C.panel)
 end
 
-local function drawHeader(w)
-  graphics.fill(1, 1, w, 3, C.panel)
-  graphics.fill(1, 3, w, 1, C.cyan)
-  label(2, 1, "N", C.cyan, C.panel)
-  label(4, 1, "NEXUS", C.white, C.panel)
-  label(11, 1, "FACILITY EDITION", C.muted, C.panel)
-  local right = "DESKTOP 3.1"
-  label(math.max(1, w - #right - 1), 1, right, C.cyan, C.panel)
-  label(2, 2, "MODERN SYSTEM INTERFACE", C.muted, C.panel)
-end
-
-local function drawTaskbar(w, h)
-  graphics.fill(1, h - 2, w, 3, C.panel)
-  graphics.fill(1, h - 2, w, 1, C.panel2)
-  local startHover = hoverX >= 2 and hoverX <= 11 and hoverY == h - 1
-  if startHover then graphics.fill(1, h - 2, 12, 3, C.blue) end
-  label(2, h - 1, "[ NEXUS ]", startHover and C.white or C.cyan, startHover and C.blue or C.panel)
-  label(13, h - 1, "SYSTEM ONLINE", C.green, C.panel)
-  local clock = os.date("%H:%M")
-  label(math.max(1, w - #clock - 1), h - 1, clock, C.white, C.panel)
-end
-
-local function drawDesktop()
-  local w, h = size()
+local function dashboard()
+  local w,h=size()
   graphics.clear(C.background)
-  drawHeader(w)
+  header(w)
 
-  local sideW = math.min(18, math.max(12, math.floor(w * 0.24)))
-  graphics.fill(1, 4, sideW, h - 6, C.panel)
-  label(2, 5, "WORKSPACE", C.cyan, C.panel)
-  label(2, 7, "> OVERVIEW", C.white, C.panel)
-  label(2, 9, "APPLICATIONS", C.muted, C.panel)
-  label(2, 11, "SYSTEM TOOLS", C.muted, C.panel)
-  label(2, 13, "NEXUS CORE", C.green, C.panel)
+  local side=math.max(16,math.min(22,math.floor(w*0.18)))
+  graphics.fill(1,4,side,h-5,C.panel)
+  txt(2,5,"WORKSPACE",C.cyan)
+  txt(2,7,"▸ OVERVIEW",C.white)
+  txt(2,9,"APPLICATIONS",C.muted)
+  txt(2,11,"SYSTEM MONITOR",C.muted)
+  txt(2,13,"NEXUS CORE",C.green)
+  graphics.fill(side+1,4,1,h-5,C.panel3)
 
-  local mainX = sideW + 3
-  local mainW = math.max(10, w - mainX - 1)
-  label(mainX, 5, "WELCOME BACK", C.muted)
-  label(mainX, 7, "NEXUS OS", C.cyan)
-  label(mainX, 8, "Your facility desktop is ready.", C.white)
+  local x=side+3
+  local usable=w-x-1
+  txt(x,5,"WELCOME TO NEXUS",C.muted)
+  txt(x,7,"Your system. Your control.",C.white)
+  txt(x,8,"Facility Edition / RTX PRO 670000",C.cyan)
 
-  local cardY = 10
-  local cardW = math.max(8, math.floor((mainW - 2) / 2))
-  local gap = 2
-  local cards = {
-    {"SYSTEM", "ONLINE", C.green},
-    {"GRAPHICS", "ACTIVE", C.cyan},
-    {"HARDWARE", "DETECTED", C.green},
-    {"SECURITY", security and "MODULE READY" or "OPTIONAL", C.cyan}
+  local gap=2
+  local cw=math.max(12,math.floor((usable-gap)/2))
+  local y1=10
+  local ch=4
+  local cards={
+    {x,y1,cw,ch,"SYSTEM STATUS","ONLINE",C.green,1},
+    {x+cw+gap,y1,cw,ch,"GRAPHICS ENGINE","RTX PRO 670000",C.cyan,2},
+    {x,y1+ch+1,cw,ch,"HARDWARE","GPU / SCREEN",C.green,3},
+    {x+cw+gap,y1+ch+1,cw,ch,"OPENSECURITY","READ-ONLY STATUS",C.yellow,4}
   }
-  for i, card in ipairs(cards) do
-    local col = (i - 1) % 2
-    local row = math.floor((i - 1) / 2)
-    local x = mainX + col * (cardW + gap)
-    local y = cardY + row * 4
-    if y < h - 4 then
-      local hovered = hoverX >= x and hoverX < x + cardW and hoverY >= y and hoverY < y + 3
-      local bg = hovered and C.blue or C.panel2
-      graphics.fill(x, y, cardW, 3, bg)
-      label(x + 1, y, card[1], hovered and C.white or C.muted, bg)
-      label(x + 1, y + 1, card[2], card[3], bg)
-    end
+  for _,v in ipairs(cards) do
+    local hot=inside(v[1],v[2],v[3],v[4])
+    graphics.fill(v[1],v[2],v[3],v[4],hot and C.blueDark or C.panel2)
+    graphics.fill(v[1],v[2],v[3],1,hot and C.cyan or C.panel3)
+    txt(v[1]+1,v[2]+1,v[5],C.muted)
+    txt(v[1]+1,v[2]+2,v[6],v[7])
   end
-
-  drawTaskbar(w, h)
+  footer(w,h)
 end
 
-local function windowBox()
-  local w, h = size()
-  local ww = math.min(52, w - 4)
-  local hh = math.min(15, h - 5)
-  local x = math.floor((w - ww) / 2) + 1
-  local y = math.max(2, math.floor((h - hh) / 2))
-  return x, y, ww, hh
+local function windowRect()
+  local w,h=size()
+  local ww=math.min(66,w-4)
+  local hh=math.min(20,h-5)
+  return math.floor((w-ww)/2)+1, math.max(2,math.floor((h-hh)/2)), ww,hh
 end
 
-local function drawWindow()
+local function window()
   if not activeWindow then return end
-  local x, y, ww, hh = windowBox()
-  graphics.fill(x, y, ww, hh, C.panel)
-  graphics.fill(x, y, ww, 2, C.cyan)
-  label(x + 2, y, activeWindow, C.white, C.cyan)
-  label(x + ww - 5, y, "[X]", C.white, C.cyan)
+  local x,y,ww,hh=windowRect()
+  graphics.fill(x,y,ww,hh,C.panel)
+  graphics.border(x,y,ww,hh,C.cyan)
+  graphics.fill(x+1,y+1,ww-2,2,C.panel3)
+  txt(x+3,y+1,activeWindow,C.white,C.panel3)
+  txt(x+ww-6,y+1,"[X]",C.cyan,C.panel3)
 
-  if activeWindow == "CONTROL CENTER" then
-    label(x + 2, y + 4, "NEXUS SYSTEM STATUS", C.cyan)
-    label(x + 2, y + 6, "Core services       RUNNING", C.green)
-    label(x + 2, y + 8, "Graphics interface  ACTIVE", C.green)
-    label(x + 2, y + 10, "Desktop version     3.0", C.white)
-  elseif activeWindow == "HARDWARE MONITOR" then
-    local hw = graphics.hardware()
-    label(x + 2, y + 4, "HARDWARE OVERVIEW", C.cyan)
-    label(x + 2, y + 6, "GPU: " .. tostring(hw.gpu), hw.gpu and C.green or C.red)
-    label(x + 2, y + 7, "Screen: " .. tostring(hw.screen), hw.screen and C.green or C.red)
-    label(x + 2, y + 8, "Resolution: " .. hw.width .. " x " .. hw.height, C.white)
-    label(x + 2, y + 9, "Maximum: " .. hw.maxWidth .. " x " .. hw.maxHeight, C.muted)
-    label(x + 2, y + 10, "Color depth: " .. tostring(hw.depth), C.white)
-  elseif activeWindow == "AUDIO CENTER" then
-    local hasAudio = component.isAvailable("audio")
-    label(x + 2, y + 4, "AUDIO DEVICES", C.cyan)
-    label(x + 2, y + 6, "Audio component: " .. tostring(hasAudio), hasAudio and C.green or C.yellow)
-    label(x + 2, y + 8, "Audio is ready for NEXUS apps.", C.muted)
-  elseif activeWindow == "SYSTEM SETTINGS" then
-    local sw, sh = size()
-    label(x + 2, y + 4, "DISPLAY INFORMATION", C.cyan)
-    label(x + 2, y + 6, "Current: " .. sw .. " x " .. sh, C.white)
-    label(x + 2, y + 8, "GPU maximum: " .. gpu.maxResolution(), C.muted)
-    label(x + 2, y + 10, "Display mode is managed by OpenOS.", C.muted)
-  elseif activeWindow == "ABOUT NEXUS" then
-    label(x + 2, y + 4, "NEXUS OPERATING SYSTEM", C.cyan)
-    label(x + 2, y + 6, "Facility Edition - 3.1", C.white)
-    label(x + 2, y + 8, "OpenComputers / OpenOS", C.muted)
-    label(x + 2, y + 10, "NEXUS Graphics Interface 1.0", C.green)
-  elseif activeWindow == "OPENSECURITY STATUS" then
-    label(x + 2, y + 4, "OPENSECURITY COMPATIBILITY", C.cyan)
-    if not security then
-      label(x + 2, y + 6, "Compatibility module: MISSING", C.red)
-      label(x + 2, y + 8, "Run the NEXUS installer again.", C.muted)
+  local line=y+5
+  if activeWindow=="CONTROL CENTER" then
+    txt(x+3,line,"NEXUS SYSTEM OVERVIEW",C.cyan); line=line+2
+    txt(x+3,line,"Core services             RUNNING",C.green); line=line+2
+    txt(x+3,line,"Graphics interface        ACTIVE",C.green); line=line+2
+    txt(x+3,line,"Desktop                   4.0",C.white)
+  elseif activeWindow=="HARDWARE MONITOR" then
+    local hw=graphics.hardware()
+    txt(x+3,line,"GRAPHICS HARDWARE",C.cyan); line=line+2
+    txt(x+3,line,"Adapter: "..tostring(hw.name),C.white); line=line+2
+    txt(x+3,line,"Resolution: "..hw.width.." x "..hw.height,C.white); line=line+2
+    txt(x+3,line,"Maximum: "..hw.maxWidth.." x "..hw.maxHeight,C.muted); line=line+2
+    txt(x+3,line,"Color depth: "..tostring(hw.depth),C.white)
+  elseif activeWindow=="ABOUT NEXUS" then
+    txt(x+3,line,"NEXUS OPERATING SYSTEM",C.cyan); line=line+2
+    txt(x+3,line,"Facility Edition / Desktop 4.0",C.white); line=line+2
+    txt(x+3,line,"RTX PRO 670000 visual profile",C.green); line=line+2
+    txt(x+3,line,"Powered by OpenComputers GPU",C.muted)
+  elseif activeWindow=="OPENSECURITY STATUS" then
+    txt(x+3,line,"COMPATIBILITY STATUS - READ ONLY",C.cyan); line=line+2
+    local devices,err=safeScan()
+    if not devices then
+      txt(x+3,line,"Status: scan unavailable",C.yellow); line=line+2
+      txt(x+3,line,tostring(err or "No details"),C.muted)
     else
-      local devices, scanError = security.scan()
-      label(x + 2, y + 6, "Integration mode: READ ONLY", C.green)
-      if scanError then
-        label(x + 2, y + 8, "Scan error: " .. tostring(scanError), C.red)
-      elseif #devices == 0 then
-        label(x + 2, y + 8, "No local OpenSecurity component found.", C.yellow)
+      txt(x+3,line,"Detected components: "..#devices,C.white); line=line+2
+      if #devices==0 then
+        txt(x+3,line,"No matching local component detected.",C.yellow)
       else
-        label(x + 2, y + 8, "Detected components: " .. #devices, C.white)
-        local rows = math.min(2, math.max(0, hh - 11))
-        for i = 1, math.min(#devices, rows) do
-          local device = devices[i]
-          label(x + 2, y + 8 + i, device.type .. " [" .. device.shortAddress .. "]", C.green)
+        for i=1,math.min(#devices,math.max(1,hh-10)) do
+          local d=devices[i] or {}
+          txt(x+3,line,tostring(d.type or "security").."  "..tostring(d.shortAddress or ""),C.green)
+          line=line+1
         end
       end
     end
+  elseif activeWindow=="AUDIO CENTER" then
+    txt(x+3,line,"AUDIO DEVICE STATUS",C.cyan); line=line+2
+    txt(x+3,line,"Audio component: "..tostring(component.isAvailable("audio")),C.white)
+  elseif activeWindow=="SYSTEM SETTINGS" then
+    local sw,sh=size()
+    txt(x+3,line,"DISPLAY SETTINGS",C.cyan); line=line+2
+    txt(x+3,line,"Current resolution: "..sw.." x "..sh,C.white); line=line+2
+    txt(x+3,line,"Resolution is managed by the GPU driver.",C.muted)
   end
-
-  label(x + 2, y + hh - 2, "Touch [X] or press ESC to close", C.muted)
+  txt(x+3,y+hh-2,"Press ESC or click [X] to close",C.muted)
 end
 
-local function drawStart()
+local function startMenu()
   if not startOpen then return end
-  local w, h = size()
-  local menuW = math.min(32, w - 2)
-  local menuH = math.min(9, h - 4)
-  local x = 2
-  local y = h - menuH - 2
-  graphics.fill(x, y, menuW, menuH, C.panel)
-  graphics.fill(x, y, menuW, 1, C.cyan)
-  label(x + 2, y, "NEXUS APPLICATIONS", C.white, C.cyan)
-  local entries = {
-    {"1  Control Center", 2},
-    {"2  Hardware Monitor", 3},
-    {"3  About NEXUS", 4},
-    {"4  OpenSecurity Status", 5},
-    {"5  Exit Desktop", 6}
-  }
-  for _, item in ipairs(entries) do
-    local yy = y + item[2]
-    local hovered = hoverX >= x + 1 and hoverX < x + menuW - 1 and hoverY == yy
-    if hovered then graphics.fill(x + 1, yy, menuW - 2, 1, C.blue) end
-    label(x + 2, yy, item[1], item[2] == 6 and C.yellow or C.white, hovered and C.blue or C.panel)
+  local w,h=size()
+  local mw=math.min(34,w-2)
+  local mh=math.min(11,h-3)
+  local x,y=2,h-mh-2
+  graphics.fill(x,y,mw,mh,C.panel)
+  graphics.border(x,y,mw,mh,C.cyan)
+  graphics.fill(x+1,y+1,mw-2,1,C.panel3)
+  txt(x+3,y+1,"NEXUS APPLICATIONS",C.white,C.panel3)
+  local items={"1  Control Center","2  Hardware Monitor","3  About NEXUS","4  OpenSecurity Status","5  Audio Center","6  System Settings","7  Exit Desktop"}
+  for i,s in ipairs(items) do
+    local yy=y+2+i
+    local hot=inside(x+1,yy,mw-2,1)
+    if hot then graphics.fill(x+1,yy,mw-2,1,C.blue) end
+    txt(x+3,yy,s,hot and C.white or C.muted,hot and C.blue or C.panel)
   end
 end
 
 local function render()
-  drawDesktop()
-  drawWindow()
-  drawStart()
+  dashboard()
+  window()
+  startMenu()
 end
 
-local function openApp(index)
-  activeWindow = apps[index]
-  startOpen = false
+local function open(name)
+  activeWindow=name
+  startOpen=false
 end
 
-local function handleTouch(x, y)
-  local w, h = size()
+local function touch(x,y)
+  local w,h=size()
   if activeWindow then
-    local wx, wy, ww = windowBox()
-    if y == wy and x >= wx + ww - 5 then activeWindow = nil end
+    local wx,wy,ww=windowRect()
+    if y<=wy+2 and x>=wx+ww-7 then activeWindow=nil end
     return
   end
-
   if startOpen then
-    local menuH = math.min(9, h - 4)
-    local menuY = h - menuH - 2
-    if y == menuY + 2 then openApp(1)
-    elseif y == menuY + 3 then openApp(2)
-    elseif y == menuY + 4 then openApp(5)
-    elseif y == menuY + 5 then openApp(6)
-    elseif y == menuY + 6 then running = false
-    else startOpen = false end
+    local mh=math.min(11,h-3)
+    local top=h-mh-2
+    local index=y-(top+3)
+    local names={"CONTROL CENTER","HARDWARE MONITOR","ABOUT NEXUS","OPENSECURITY STATUS","AUDIO CENTER","SYSTEM SETTINGS"}
+    if index>=1 and index<=6 then open(names[index])
+    elseif index==7 then running=false
+    else startOpen=false end
     return
   end
-
-  if y >= h - 2 and x <= 12 then
-    startOpen = true
-    return
-  end
-
-  local sideW = math.min(18, math.max(12, math.floor(w * 0.24)))
-  local mainX = sideW + 3
-  if x >= mainX and y >= 10 and y <= 13 then
-    openApp(1)
-  elseif x >= mainX and y >= 14 and y <= 17 then
-    local mainW = math.max(10, w - mainX - 1)
-    local cardW = math.max(8, math.floor((mainW - 2) / 2))
-    if x >= mainX + cardW + 2 then
-      openApp(6)
-    else
-      openApp(2)
-    end
+  if y>=h-1 and x<=10 then startOpen=true; return end
+  local side=math.max(16,math.min(22,math.floor(w*0.18)))
+  local x0=side+3
+  local usable=w-x0-1
+  local cw=math.max(12,math.floor((usable-2)/2))
+  if y>=10 and y<=13 and x>=x0 then open("CONTROL CENTER")
+  elseif y>=15 and y<=18 and x>=x0 then
+    if x>=x0+cw+2 then open("OPENSECURITY STATUS") else open("HARDWARE MONITOR") end
   end
 end
 
 render()
 while running do
-  local name, address, a, b = event.pull()
-  if name == "touch" then
-    hoverX, hoverY = a, b
-    handleTouch(a, b)
+  local name,address,a,b=event.pull()
+  if name=="touch" then
+    mx,my=a,b
+    touch(a,b)
     render()
-  elseif name == "mouse_move" or name == "mouseMove" or name == "move" or name == "drag" then
-    hoverX, hoverY = a, b
+  elseif name=="mouse_move" or name=="mouseMove" or name=="move" then
+    mx,my=a,b
     render()
-  elseif name == "drop" then
-    hoverX, hoverY = a, b
-    render()
-  elseif name == "key_down" then
-    local key = b
-    if key == 1 then
-      if activeWindow then activeWindow = nil
-      elseif startOpen then startOpen = false
-      else running = false end
+  elseif name=="key_down" then
+    if b==1 then
+      if activeWindow then activeWindow=nil
+      elseif startOpen then startOpen=false
+      else running=false end
       render()
     end
   end
 end
 
 graphics.clear(C.background)
-centered(math.floor(select(2, size()) / 2), "NEXUS DESKTOP CLOSED", C.cyan)
+graphics.center(math.floor(select(2,size())/2),"NEXUS SESSION CLOSED",C.cyan)
