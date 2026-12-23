@@ -1,4 +1,4 @@
--- NEXUS BIOS 2.3
+-- NEXUS BIOS 2.4
 -- Boot menu for NEXUS OS and MineOS.
 -- Does not modify EEPROM code. MineOS boot address is stored in EEPROM data
 -- only while MineOS is running; the previous data is restored if it returns
@@ -33,7 +33,7 @@ local function clear()
   gpu.setBackground(C.panel)
   gpu.fill(1, 1, W, 3, " ")
   gpu.setForeground(C.cyan)
-  gpu.set(2, 2, "NEXUS BIOS 2.2")
+  gpu.set(2, 2, "NEXUS BIOS 2.4")
   gpu.setForeground(C.muted)
   gpu.set(math.max(1, W - 17), 2, "BOOT MANAGER")
 end
@@ -118,44 +118,30 @@ local function bootMineOS()
   end
   drive.close(handle)
 
-  -- MineOS expects firmware-style globals. Give its chunk a dedicated
-  -- environment instead of relying on OpenOS's global table.
-  local env = {
-    component = component,
-    computer = computer,
-    require = require,
-    dofile = dofile,
-    load = load,
-    assert = assert,
-    error = error,
-    ipairs = ipairs,
-    pairs = pairs,
-    next = next,
-    pcall = pcall,
-    xpcall = xpcall,
-    select = select,
-    tonumber = tonumber,
-    tostring = tostring,
-    type = type,
-    unpack = table.unpack or unpack,
-    coroutine = coroutine,
-    string = string,
-    table = table,
-    math = math,
-    os = os,
-    io = io,
-    debug = debug,
-    _VERSION = _VERSION
+  -- MineOS OS.lua and its nested dofile/load calls expect APIs in the
+  -- actual global environment. Do not isolate it in a custom load environment.
+  local savedGlobals = {
+    component = _G.component,
+    computer = _G.computer,
+    unicode = _G.unicode,
+    bit32 = _G.bit32
   }
-  local okUnicode, unicodeLib = pcall(require, "unicode")
-  if okUnicode then env.unicode = unicodeLib end
-  local okBit32, bit32Lib = pcall(require, "bit32")
-  if okBit32 then env.bit32 = bit32Lib end
-  env._G = env
-  setmetatable(env, {__index = _G})
 
-  local loader, loadError = load(data, "=/OS.lua", "t", env)
+  _G.component = component
+  _G.computer = computer
+
+  local okUnicode, unicodeLib = pcall(require, "unicode")
+  if okUnicode then _G.unicode = unicodeLib end
+
+  local okBit32, bit32Lib = pcall(require, "bit32")
+  if okBit32 then _G.bit32 = bit32Lib end
+
+  local loader, loadError = load(data, "=/OS.lua")
   if not loader then
+    _G.component = savedGlobals.component
+    _G.computer = savedGlobals.computer
+    _G.unicode = savedGlobals.unicode
+    _G.bit32 = savedGlobals.bit32
     pcall(eeprom.setData, oldData or "")
     error("MineOS boot file error: " .. tostring(loadError))
   end
@@ -165,7 +151,12 @@ local function bootMineOS()
   os.sleep(1)
 
   local okRun, runError = xpcall(loader, debug.traceback)
-  -- Restore the previous EEPROM boot data if MineOS returns or errors.
+
+  -- If MineOS returns or errors, restore OpenOS globals and EEPROM data.
+  _G.component = savedGlobals.component
+  _G.computer = savedGlobals.computer
+  _G.unicode = savedGlobals.unicode
+  _G.bit32 = savedGlobals.bit32
   pcall(eeprom.setData, oldData or "")
   if not okRun then error(runError) end
 end
