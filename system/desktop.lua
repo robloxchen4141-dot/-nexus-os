@@ -243,7 +243,13 @@ local function handleTouch(x, y)
   if x >= mainX and y >= 10 and y <= 13 then
     openApp(1)
   elseif x >= mainX and y >= 14 and y <= 17 then
-    openApp(6)
+    local mainW = math.max(10, w - mainX - 1)
+    local cardW = math.max(8, math.floor((mainW - 2) / 2))
+    if x >= mainX + cardW + 2 then
+      openApp(6)
+    else
+      openApp(2)
+    end
   end
 end
 
