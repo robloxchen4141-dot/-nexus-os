@@ -1,4 +1,4 @@
--- NEXUS DESKTOP 3.0
+-- NEXUS DESKTOP 3.1
 -- Modern responsive facility desktop for OpenComputers / OpenOS.
 
 local component = require("component")
@@ -7,6 +7,9 @@ local event = require("event")
 
 local graphics = dofile("/home/nexus-os/system/graphics.lua")
 local C = graphics.colors()
+
+local securityOk, security = pcall(dofile, "/home/nexus-os/system/opensecurity.lua")
+if not securityOk then security = nil end
 
 local gpu = component.gpu
 local running = true
@@ -19,7 +22,8 @@ local apps = {
   "HARDWARE MONITOR",
   "AUDIO CENTER",
   "SYSTEM SETTINGS",
-  "ABOUT NEXUS"
+  "ABOUT NEXUS",
+  "OPENSECURITY STATUS"
 }
 
 local function size()
@@ -40,7 +44,7 @@ local function drawHeader(w)
   label(2, 1, "N", C.cyan, C.panel)
   label(4, 1, "NEXUS", C.white, C.panel)
   label(11, 1, "FACILITY EDITION", C.muted, C.panel)
-  local right = "DESKTOP 3.0"
+  local right = "DESKTOP 3.1"
   label(math.max(1, w - #right - 1), 1, right, C.cyan, C.panel)
   label(2, 2, "MODERN SYSTEM INTERFACE", C.muted, C.panel)
 end
@@ -82,7 +86,7 @@ local function drawDesktop()
     {"SYSTEM", "ONLINE", C.green},
     {"GRAPHICS", "ACTIVE", C.cyan},
     {"HARDWARE", "DETECTED", C.green},
-    {"EDITION", "FACILITY", C.yellow}
+    {"SECURITY", security and "MODULE READY" or "OPTIONAL", C.cyan}
   }
   for i, card in ipairs(cards) do
     local col = (i - 1) % 2
@@ -144,9 +148,30 @@ local function drawWindow()
     label(x + 2, y + 10, "Display mode is managed by OpenOS.", C.muted)
   elseif activeWindow == "ABOUT NEXUS" then
     label(x + 2, y + 4, "NEXUS OPERATING SYSTEM", C.cyan)
-    label(x + 2, y + 6, "Facility Edition - 3.0", C.white)
+    label(x + 2, y + 6, "Facility Edition - 3.1", C.white)
     label(x + 2, y + 8, "OpenComputers / OpenOS", C.muted)
     label(x + 2, y + 10, "NEXUS Graphics Interface 1.0", C.green)
+  elseif activeWindow == "OPENSECURITY STATUS" then
+    label(x + 2, y + 4, "OPENSECURITY COMPATIBILITY", C.cyan)
+    if not security then
+      label(x + 2, y + 6, "Compatibility module: MISSING", C.red)
+      label(x + 2, y + 8, "Run the NEXUS installer again.", C.muted)
+    else
+      local devices, scanError = security.scan()
+      label(x + 2, y + 6, "Integration mode: READ ONLY", C.green)
+      if scanError then
+        label(x + 2, y + 8, "Scan error: " .. tostring(scanError), C.red)
+      elseif #devices == 0 then
+        label(x + 2, y + 8, "No local OpenSecurity component found.", C.yellow)
+      else
+        label(x + 2, y + 8, "Detected components: " .. #devices, C.white)
+        local rows = math.min(2, math.max(0, hh - 11))
+        for i = 1, math.min(#devices, rows) do
+          local device = devices[i]
+          label(x + 2, y + 8 + i, device.type .. " [" .. device.shortAddress .. "]", C.green)
+        end
+      end
+    end
   end
 
   label(x + 2, y + hh - 2, "Touch [X] or press ESC to close", C.muted)
@@ -156,7 +181,7 @@ local function drawStart()
   if not startOpen then return end
   local w, h = size()
   local menuW = math.min(32, w - 2)
-  local menuH = math.min(8, h - 4)
+  local menuH = math.min(9, h - 4)
   local x = 2
   local y = h - menuH - 2
   graphics.fill(x, y, menuW, menuH, C.panel)
@@ -166,13 +191,14 @@ local function drawStart()
     {"1  Control Center", 2},
     {"2  Hardware Monitor", 3},
     {"3  About NEXUS", 4},
-    {"4  Exit Desktop", 5}
+    {"4  OpenSecurity Status", 5},
+    {"5  Exit Desktop", 6}
   }
   for _, item in ipairs(entries) do
     local yy = y + item[2]
     local hovered = hoverX >= x + 1 and hoverX < x + menuW - 1 and hoverY == yy
     if hovered then graphics.fill(x + 1, yy, menuW - 2, 1, C.blue) end
-    label(x + 2, yy, item[1], item[2] == 5 and C.yellow or C.white, hovered and C.blue or C.panel)
+    label(x + 2, yy, item[1], item[2] == 6 and C.yellow or C.white, hovered and C.blue or C.panel)
   end
 end
 
@@ -196,12 +222,13 @@ local function handleTouch(x, y)
   end
 
   if startOpen then
-    local menuH = math.min(8, h - 4)
+    local menuH = math.min(9, h - 4)
     local menuY = h - menuH - 2
     if y == menuY + 2 then openApp(1)
     elseif y == menuY + 3 then openApp(2)
     elseif y == menuY + 4 then openApp(5)
-    elseif y == menuY + 5 then running = false
+    elseif y == menuY + 5 then openApp(6)
+    elseif y == menuY + 6 then running = false
     else startOpen = false end
     return
   end
@@ -214,8 +241,9 @@ local function handleTouch(x, y)
   local sideW = math.min(18, math.max(12, math.floor(w * 0.24)))
   local mainX = sideW + 3
   if x >= mainX and y >= 10 and y <= 13 then
-    if y == 10 or y == 11 then openApp(1)
-    else openApp(2) end
+    openApp(1)
+  elseif x >= mainX and y >= 14 and y <= 17 then
+    openApp(6)
   end
 end
 
