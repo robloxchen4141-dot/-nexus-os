@@ -1,70 +1,48 @@
 
 local component = require("component")
-local internet = require("internet")
-local fs = require("filesystem")
 
-local BASE = "https://raw.githubusercontent.com/robloxchen4141-dot/nexus-os/main/"
+local BASE = "https://raw.githubusercontent.com/robloxchen4141-dot/-nexus-os/main/"
 
-local files = {
-  "system/desktop.lua"
-}
+local function download(remote, target)
+  print("Downloading: " .. remote)
 
-print("================================")
-print("       NEXUS OS INSTALLER")
-print("          VERSION 1.0")
-print("================================")
-
-local function download(path)
-  print("Downloading: " .. path)
-
-  local response, reason = internet.request(BASE .. path)
+  local response, reason = component.internet.request(BASE .. remote)
 
   if not response then
-    print("ERROR: " .. tostring(reason))
-    return false
+    error("Download failed: " .. tostring(reason))
   end
 
-  local data = ""
+  local file, err = io.open(target, "wb")
+  if not file then
+    error("File error: " .. tostring(err))
+  end
 
   while true do
-    local chunk = response()
-    if not chunk then break end
-    data = data .. chunk
+    local chunk, readError = response.read(4096)
+
+    if not chunk then
+      if readError then
+        file:close()
+        error("Read error: " .. tostring(readError))
+      end
+      break
+    end
+
+    file:write(chunk)
   end
 
-  if #data == 0 then
-    print("ERROR: Empty download")
-    return false
-  end
-
-  local folder = fs.path(path)
-  fs.makeDirectory("/nexus/" .. folder)
-
-  local file = io.open("/nexus/" .. path, "wb")
-
-  if not file then
-    print("ERROR: Cannot write file")
-    return false
-  end
-
-  file:write(data)
   file:close()
-
-  print("OK: " .. path)
-  return true
 end
 
-print("Starting installation...")
+print("========================================")
+print("NEXUS OS INSTALLER")
+print("VERSION 2.0")
+print("========================================")
 
-for _, path in ipairs(files) do
-  if not download(path) then
-    print("INSTALLATION FAILED")
-    return
-  end
-end
+os.execute("mkdir -p /home/system")
 
-print("================================")
-print("NEXUS OS INSTALLED SUCCESSFULLY")
-print("================================")
-print("Start with:")
-print("lua /nexus/system/desktop.lua")
+download("system/desktopV2.lua", "/home/system/desktopV2.lua")
+
+print("========================================")
+print("NEXUS OS INSTALLATION COMPLETE!")
+print("========================================")
