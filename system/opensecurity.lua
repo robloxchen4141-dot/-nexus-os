@@ -1,6 +1,5 @@
--- NEXUS OPENSECURITY COMPATIBILITY 1.0
--- Read-only component discovery for OpenComputers / OpenSecurity.
--- This module never reads card contents or sends commands to security devices.
+-- NEXUS OPENSECURITY COMPATIBILITY 1.1
+-- Read-only component discovery. No security device is controlled.
 
 local component = require("component")
 local M = {}
@@ -14,33 +13,39 @@ end
 
 function M.scan()
   local devices = {}
-  local ok, iterator = pcall(component.list)
-  if not ok or type(iterator) ~= "function" then
-    return devices, "Component listing is unavailable"
+  if type(component.list) ~= "function" then
+    return devices, "component.list is not available"
+  end
+
+  local ok, listing = pcall(function() return component.list() end)
+  if not ok or listing == nil then
+    return devices, "Could not read the component list"
+  end
+
+  local function add(address, kind)
+    if isOpenSecurityType(kind) then
+      table.insert(devices, {
+        type = tostring(kind),
+        shortAddress = tostring(address):sub(1, 8)
+      })
+    end
   end
 
   local scanOk, scanErr = pcall(function()
-    for address, kind in iterator do
-      if isOpenSecurityType(kind) then
-        table.insert(devices, {
-          type = tostring(kind),
-          shortAddress = tostring(address):sub(1, 8)
-        })
-      end
+    if type(listing) == "function" then
+      for address, kind in listing do add(address, kind) end
+    elseif type(listing) == "table" then
+      for address, kind in pairs(listing) do add(address, kind) end
+    else
+      error("Unsupported component list format: " .. type(listing))
     end
   end)
 
-  if not scanOk then
-    return {}, tostring(scanErr)
-  end
-
+  if not scanOk then return {}, tostring(scanErr) end
   table.sort(devices, function(a, b)
-    if a.type == b.type then
-      return a.shortAddress < b.shortAddress
-    end
+    if a.type == b.type then return a.shortAddress < b.shortAddress end
     return a.type < b.type
   end)
-
   return devices
 end
 
