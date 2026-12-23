@@ -1,4 +1,4 @@
--- NEXUS BIOS 2.5
+-- NEXUS BIOS 2.6
 -- Boot menu for NEXUS OS and MineOS.
 -- Does not modify EEPROM code. MineOS boot address is stored in EEPROM data
 -- only while MineOS is running; the previous data is restored if it returns
@@ -33,7 +33,7 @@ local function clear()
   gpu.setBackground(C.panel)
   gpu.fill(1, 1, W, 3, " ")
   gpu.setForeground(C.cyan)
-  gpu.set(2, 2, "NEXUS BIOS 2.5")
+  gpu.set(2, 2, "NEXUS BIOS 2.6")
   gpu.setForeground(C.muted)
   gpu.set(math.max(1, W - 17), 2, "BOOT MANAGER")
 end
@@ -150,7 +150,10 @@ local function bootMineOS()
   local okBit32, bit32Lib = pcall(require, "bit32")
   if okBit32 and type(bit32Lib) == "table" then _G.bit32 = bit32Lib end
 
-  local loader, loadError = load(data, "=/OS.lua")
+  -- Pass Unicode as a chunk-local as well as a global. MineOS defines
+  -- its own require() and that function closes over this local value.
+  local source = "local unicode = ...\\n" .. data
+  local loader, loadError = load(source, "=/OS.lua")
   if not loader then
     _G.component = savedGlobals.component
     _G.computer = savedGlobals.computer
@@ -164,7 +167,9 @@ local function bootMineOS()
   center(5, "STARTING MINEOS...", C.cyan)
   os.sleep(1)
 
-  local okRun, runError = xpcall(loader, debug.traceback)
+  local okRun, runError = xpcall(function()
+    return loader(_G.unicode)
+  end, debug.traceback)
 
   -- If MineOS returns or errors, restore OpenOS globals and EEPROM data.
   _G.component = savedGlobals.component
