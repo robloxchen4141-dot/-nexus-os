@@ -1,4 +1,4 @@
--- NEXUS BIOS 2.1
+-- NEXUS BIOS 2.2
 -- Boot menu for NEXUS OS and MineOS.
 -- Does not modify EEPROM code. MineOS boot address is stored in EEPROM data
 -- only while MineOS is running; the previous data is restored if it returns
@@ -33,7 +33,7 @@ local function clear()
   gpu.setBackground(C.panel)
   gpu.fill(1, 1, W, 3, " ")
   gpu.setForeground(C.cyan)
-  gpu.set(2, 2, "NEXUS BIOS 2.1")
+  gpu.set(2, 2, "NEXUS BIOS 2.2")
   gpu.setForeground(C.muted)
   gpu.set(math.max(1, W - 17), 2, "BOOT MANAGER")
 end
@@ -124,12 +124,31 @@ local function bootMineOS()
     error("MineOS boot file error: " .. tostring(loadError))
   end
 
+  -- MineOS EFI normally runs with these APIs as globals. OpenOS exposes
+  -- them as modules, so temporarily publish the expected global names.
+  local savedGlobals = {
+    component = _G.component,
+    computer = _G.computer,
+    unicode = _G.unicode,
+    bit32 = _G.bit32
+  }
+  _G.component = component
+  _G.computer = computer
+  local okUnicode, unicodeLib = pcall(require, "unicode")
+  if okUnicode then _G.unicode = unicodeLib end
+  local okBit32, bit32Lib = pcall(require, "bit32")
+  if okBit32 then _G.bit32 = bit32Lib end
+
   clear()
   center(5, "STARTING MINEOS...", C.cyan)
   os.sleep(1)
 
   local okRun, runError = xpcall(loader, debug.traceback)
-  -- If MineOS exits or fails, restore the previous EEPROM data.
+  -- Restore the OpenOS environment and the previous EEPROM boot data.
+  _G.component = savedGlobals.component
+  _G.computer = savedGlobals.computer
+  _G.unicode = savedGlobals.unicode
+  _G.bit32 = savedGlobals.bit32
   pcall(eeprom.setData, oldData or "")
   if not okRun then error(runError) end
 end
