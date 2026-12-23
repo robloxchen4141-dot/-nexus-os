@@ -1,4 +1,4 @@
--- NEXUS BIOS 2.4
+-- NEXUS BIOS 2.5
 -- Boot menu for NEXUS OS and MineOS.
 -- Does not modify EEPROM code. MineOS boot address is stored in EEPROM data
 -- only while MineOS is running; the previous data is restored if it returns
@@ -130,11 +130,25 @@ local function bootMineOS()
   _G.component = component
   _G.computer = computer
 
+  -- OpenOS removes the firmware global unicode during its own startup.
+  -- Try the normal module loader first, then the standard OpenOS library path.
   local okUnicode, unicodeLib = pcall(require, "unicode")
-  if okUnicode then _G.unicode = unicodeLib end
+  if not okUnicode or type(unicodeLib) ~= "table" then
+    okUnicode, unicodeLib = pcall(dofile, "/lib/unicode.lua")
+  end
+  if okUnicode and type(unicodeLib) == "table" then
+    _G.unicode = unicodeLib
+  else
+    _G.component = savedGlobals.component
+    _G.computer = savedGlobals.computer
+    _G.unicode = savedGlobals.unicode
+    _G.bit32 = savedGlobals.bit32
+    pcall(eeprom.setData, oldData or "")
+    error("Unicode library unavailable. require: " .. tostring(unicodeLib))
+  end
 
   local okBit32, bit32Lib = pcall(require, "bit32")
-  if okBit32 then _G.bit32 = bit32Lib end
+  if okBit32 and type(bit32Lib) == "table" then _G.bit32 = bit32Lib end
 
   local loader, loadError = load(data, "=/OS.lua")
   if not loader then
