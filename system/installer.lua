@@ -1,5 +1,5 @@
--- NEXUS OS INSTALLER 2.0
--- Downloads the tested NEXUS system files into /home/nexus-os.
+-- NEXUS OS INSTALLER 2.1
+-- Downloads NEXUS OS and can create an offline install/repair floppy.
 -- Run from OpenOS: lua /home/installer.lua
 
 local component = require("component")
@@ -19,6 +19,8 @@ local function download(remote, target)
   local response, reason = internet.request(BASE .. remote)
   if not response then error("Request failed: " .. tostring(reason)) end
 
+  local parent = filesystem.path(target)
+  filesystem.makeDirectory(parent)
   local file, err = io.open(target, "wb")
   if not file then error("Cannot write " .. target .. ": " .. tostring(err)) end
 
@@ -26,7 +28,8 @@ local function download(remote, target)
     while true do
       local chunk, why = response.read(4096)
       if chunk then
-        file:write(chunk)
+        local wrote, writeErr = file:write(chunk)
+        if not wrote then error(writeErr or "File write failed") end
       elseif why then
         error(why)
       else
@@ -35,18 +38,23 @@ local function download(remote, target)
     end
   end)
   file:close()
-  if not ok then error("Download read failed: " .. tostring(readErr)) end
+  if not ok then error("Download failed: " .. tostring(readErr)) end
 end
 
 local function main()
-  say("NEXUS OS 2.0")
+  say("NEXUS OS 2.1")
   filesystem.makeDirectory(ROOT .. "/system")
   download("bios.lua", "/home/nexus-bios.lua")
   download("system/graphics.lua", ROOT .. "/system/graphics.lua")
   download("system/desktop.lua", ROOT .. "/system/desktop.lua")
-  say("Installation files downloaded.")
-  say("Start the test boot with: lua /home/nexus-bios.lua")
-  say("No EEPROM contents were changed.")
+  download("system/rescue.lua", ROOT .. "/system/rescue.lua")
+  download("system/floppy-maker.lua", ROOT .. "/system/floppy-maker.lua")
+  say("NEXUS files downloaded.")
+  say("Test boot: lua /home/nexus-bios.lua")
+  say("EEPROM was not changed.")
+
+  say("Starting optional floppy setup...")
+  dofile(ROOT .. "/system/floppy-maker.lua")
 end
 
 local ok, err = pcall(main)
