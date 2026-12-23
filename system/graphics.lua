@@ -1,52 +1,76 @@
--- NEXUS GRAPHICS DRIVER 1.0
+-- NEXUS RTX PRO 670000 GRAPHICS DRIVER 2.0
 -- OpenComputers / OpenOS
--- Safe wrapper around the native GPU component.
+-- A visual driver layer for the native OpenComputers GPU.
+-- The RTX PRO 670000 is a fictional NEXUS performance profile;
+-- rendering is still performed by the installed OpenComputers GPU.
 
 local component = require("component")
 
 local G = {}
 local gpu = assert(component.gpu, "NEXUS: GPU component not found")
-local screen = component.screen
-
-local w, h = gpu.getResolution()
-local maxW, maxH = gpu.maxResolution()
 
 local C = {
-  background = 0x07111F,
-  panel = 0x10243A,
-  panel2 = 0x16324F,
-  cyan = 0x00D7FF,
-  blue = 0x278BFF,
-  white = 0xEAF6FF,
-  muted = 0x8AA7BD,
-  green = 0x42D392,
+  background = 0x050B16,
+  panel = 0x0B192B,
+  panel2 = 0x10243B,
+  panel3 = 0x163451,
+  cyan = 0x00DFFF,
+  blue = 0x287BFF,
+  blueDark = 0x123C78,
+  white = 0xEAF7FF,
+  muted = 0x86A7C2,
+  green = 0x43D9A3,
   yellow = 0xFFD166,
   red = 0xFF657A,
-  black = 0x000000
+  black = 0x000000,
+  shadow = 0x02050A
 }
+
+local w, h = 50, 16
+local maxW, maxH = 50, 16
+local depth = 1
 
 local function clamp(n, low, high)
   n = math.floor(tonumber(n) or low)
+  if n < low then return low end
   if n < low then return low end
   if n > high then return high end
   return n
 end
 
+local function refresh()
+  local rw, rh = gpu.getResolution()
+  if rw and rh then w, h = rw, rh end
+  return w, h
+end
+
+local function setBG(color)
+  gpu.setBackground(color or C.background)
+end
+
+local function setFG(color)
+  gpu.setForeground(color or C.white)
+end
+
 function G.init()
-  if screen then
-    local ok, address = pcall(function() return screen.address end)
-    if ok and address then pcall(gpu.bind, address, false) end
-  end
-  w, h = gpu.getResolution()
-  if not w or not h then
-    w, h = 50, 16
-  end
+  local ok, rw, rh = pcall(gpu.getResolution)
+  if ok and rw and rh then w, h = rw, rh end
+
+  local mok, mw, mh = pcall(gpu.maxResolution)
+  if mok and mw and mh then maxW, maxH = mw, mh end
+
+  local dok, d = pcall(gpu.getDepth)
+  if dok and d then depth = d end
+
   return true, w, h
 end
 
 function G.size()
-  w, h = gpu.getResolution()
-  return w, h
+  return refresh()
+end
+
+function G.maxResolution()
+  return maxW, maxH
 end
 
 function G.colors()
@@ -54,29 +78,36 @@ function G.colors()
 end
 
 function G.clear(color)
-  w, h = G.size()
-  gpu.setBackground(color or C.background)
-  gpu.setForeground(C.white)
+  refresh()
+  setBG(color or C.background)
+  setFG(C.white)
   gpu.fill(1, 1, w, h, " ")
 end
 
 function G.fill(x, y, width, height, color)
-  w, h = G.size()
-  x = clamp(x, 1, w)
-  y = clamp(y, 1, h)
-  width = clamp(width, 0, w - x + 1)
-  height = clamp(height, 0, h - y + 1)
-  if width > 0 and height > 0 then
-    gpu.setBackground(color or C.background)
-    gpu.fill(x, y, width, height, " ")
-  end
+  refresh()
+  x = math.floor(tonumber(x) or 1)
+  y = math.floor(tonumber(y) or 1)
+  width = math.floor(tonumber(width) or 0)
+  height = math.floor(tonumber(height) or 0)
+  if width <= 0 or height <= 0 then return false end
+  if x < 1 then width = width - (1 - x); x = 1 end
+  if y < 1 then height = height - (1 - y); y = 1 end
+  if x > w or y > h then return false end
+  width = math.min(width, w - x + 1)
+  height = math.min(height, h - y + 1)
+  if width <= 0 or height <= 0 then return false end
+  setBG(color or C.background)
+  gpu.fill(x, y, width, height, " ")
+  return true
 end
 
 function G.text(x, y, value, fg, bg)
-  w, h = G.size()
+  refresh()
   x = math.floor(tonumber(x) or 1)
   y = math.floor(tonumber(y) or 1)
-  if y < 1 or y > h or x > w then return end
+  if y < 1 or y > h or x > w then return false end
+
   value = tostring(value or "")
   if x < 1 then
     value = value:sub(2 - x)
@@ -84,15 +115,18 @@ function G.text(x, y, value, fg, bg)
   end
   local available = w - x + 1
   if #value > available then value = value:sub(1, available) end
-  if bg then gpu.setBackground(bg) end
-  gpu.setForeground(fg or C.white)
-  if #value > 0 then gpu.set(x, y, value) end
+  if #value == 0 then return true end
+
+  if bg ~= nil then setBG(bg) end
+  setFG(fg or C.white)
+  gpu.set(x, y, value)
+  return true
 end
 
 function G.center(y, value, fg, bg)
-  w = G.size()
+  local sw = refresh()
   value = tostring(value or "")
-  G.text(math.floor((w - #value) / 2) + 1, y, value, fg, bg)
+  return G.text(math.floor((sw - #value) / 2) + 1, y, value, fg, bg)
 end
 
 function G.panel(x, y, width, height, title)
@@ -102,8 +136,33 @@ function G.panel(x, y, width, height, title)
 end
 
 function G.button(x, y, width, label, active)
-  G.fill(x, y, width, 1, active and C.blue or C.panel2)
-  G.text(x + 1, y, label, C.white, active and C.blue or C.panel2)
+  local bg = active and C.blue or C.panel3
+  G.fill(x, y, width, 1, bg)
+  G.text(x + 1, y, label, C.white, bg)
+end
+
+function G.border(x, y, width, height, color)
+  if width < 2 or height < 2 then return end
+  color = color or C.cyan
+  G.fill(x, y, width, 1, color)
+  G.fill(x, y + height - 1, width, 1, color)
+  G.fill(x, y, 1, height, color)
+  G.fill(x + width - 1, y, 1, height, color)
+end
+
+function G.card(x, y, width, height, title, value, hovered)
+  local bg = hovered and C.blueDark or C.panel2
+  G.fill(x, y, width, height, bg)
+  G.fill(x, y, width, 1, hovered and C.cyan or C.panel3)
+  if title then G.text(x + 1, y + 1, title, C.muted, bg) end
+  if value then G.text(x + 1, y + 2, value, hovered and C.white or C.cyan, bg) end
+end
+
+function G.progress(x, y, width, percent, color, track)
+  percent = math.max(0, math.min(100, tonumber(percent) or 0))
+  G.fill(x, y, width, 1, track or C.panel3)
+  local filled = math.floor(width * percent / 100)
+  if filled > 0 then G.fill(x, y, filled, 1, color or C.cyan) end
 end
 
 function G.setResolution(width, height)
@@ -115,16 +174,23 @@ function G.setResolution(width, height)
 end
 
 function G.hardware()
-  local sw, sh = G.size()
+  refresh()
+  local currentDepth = depth
+  local ok, value = pcall(gpu.getDepth)
+  if ok and value then currentDepth = value end
+
   return {
     gpu = component.isAvailable("gpu"),
     screen = component.isAvailable("screen"),
-    width = sw,
-    height = sh,
+    name = "NEXUS RTX PRO 670000",
+    profile = "NEXUS VISUAL PERFORMANCE",
+    width = w,
+    height = h,
     maxWidth = maxW,
     maxHeight = maxH,
-    depth = gpu.getDepth(),
-    colors = gpu.getDepth() >= 4 and "Palette/RGB" or "Limited"
+    depth = currentDepth,
+    colors = currentDepth >= 4 and "Palette/RGB" or "Limited",
+    backend = "OpenComputers GPU"
   }
 end
 
