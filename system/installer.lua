@@ -1,4 +1,4 @@
--- NEXUS OS INSTALLER 2.1
+-- NEXUS OS INSTALLER 2.2
 -- Downloads NEXUS OS and can create an offline install/repair floppy.
 -- Run from OpenOS: lua /home/installer.lua
 
@@ -46,6 +46,7 @@ local function main()
   filesystem.makeDirectory(ROOT .. "/system")
   download("bios.lua", "/home/nexus-bios.lua")
   download("system/graphics.lua", ROOT .. "/system/graphics.lua")
+  download("system/opensecurity.lua", ROOT .. "/system/opensecurity.lua")
   download("system/desktop.lua", ROOT .. "/system/desktop.lua")
   download("system/rescue.lua", ROOT .. "/system/rescue.lua")
   download("system/floppy-maker.lua", ROOT .. "/system/floppy-maker.lua")
