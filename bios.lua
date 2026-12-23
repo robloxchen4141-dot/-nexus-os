@@ -1,4 +1,4 @@
--- NEXUS BIOS 2.6
+-- NEXUS BIOS 2.7
 -- Boot menu for NEXUS OS and MineOS.
 -- Does not modify EEPROM code. MineOS boot address is stored in EEPROM data
 -- only while MineOS is running; the previous data is restored if it returns
@@ -152,7 +152,7 @@ local function bootMineOS()
 
   -- Pass Unicode as a chunk-local as well as a global. MineOS defines
   -- its own require() and that function closes over this local value.
-  local source = "local unicode = ...\\n" .. data
+  local source = "local unicode = ...\n" .. data
   local loader, loadError = load(source, "=/OS.lua")
   if not loader then
     _G.component = savedGlobals.component
