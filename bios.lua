@@ -33,7 +33,7 @@ local function clear()
   gpu.setBackground(C.panel)
   gpu.fill(1, 1, W, 3, " ")
   gpu.setForeground(C.cyan)
-  gpu.set(2, 2, "NEXUS BIOS 2.4")
+  gpu.set(2, 2, "NEXUS BIOS 2.5")
   gpu.setForeground(C.muted)
   gpu.set(math.max(1, W - 17), 2, "BOOT MANAGER")
 end
