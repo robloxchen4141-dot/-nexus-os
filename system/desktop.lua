@@ -126,19 +126,36 @@ local function window()
     txt(x+3,line,"RTX PRO 670000 visual profile",C.green); line=line+2
     txt(x+3,line,"Powered by OpenComputers GPU",C.muted)
   elseif activeWindow=="OPENSECURITY STATUS" then
-    txt(x+3,line,"COMPATIBILITY STATUS - READ ONLY",C.cyan); line=line+2
-    local devices,err=safeScan()
-    if not devices then
-      txt(x+3,line,"Status: scan unavailable",C.yellow); line=line+2
-      txt(x+3,line,tostring(err or "No details"),C.muted)
-    else
-      txt(x+3,line,"Detected components: "..#devices,C.white); line=line+2
-      if #devices==0 then
-        txt(x+3,line,"No matching local component detected.",C.yellow)
+    txt(x+3,line,"NEXUS OPENSECURITY 2.0 / READ ONLY",C.cyan); line=line+2
+    local status
+    if security and type(security.status)=="function" then
+      local ok,result=pcall(security.status)
+      if ok and type(result)=="table" then status=result end
+    end
+    if not status then
+      local devices,err=safeScan()
+      if not devices then
+        txt(x+3,line,"Diagnostic: UNAVAILABLE",C.yellow); line=line+2
+        txt(x+3,line,tostring(err or "Module unavailable"),C.muted)
       else
-        for i=1,math.min(#devices,math.max(1,hh-10)) do
+        txt(x+3,line,"Detected components: "..#devices,C.white); line=line+2
+        if #devices==0 then txt(x+3,line,"No matching component found.",C.yellow) end
+        for i=1,math.min(#devices,math.max(0,hh-11)) do
           local d=devices[i] or {}
-          txt(x+3,line,tostring(d.type or "security").."  "..tostring(d.shortAddress or ""),C.green)
+          txt(x+3,line,tostring(d.category or d.type or "device"),C.green); line=line+1
+        end
+      end
+    else
+      txt(x+3,line,"Diagnostic: "..(status.available and "OK" or "ERROR"),status.available and C.green or C.yellow); line=line+1
+      txt(x+3,line,"Detected: "..tostring(status.count).."   Card/RFID-type: "..tostring(status.cardReaders),C.white); line=line+2
+      if status.error then
+        txt(x+3,line,tostring(status.error),C.yellow)
+      elseif status.count==0 then
+        txt(x+3,line,"No OpenSecurity-compatible components detected.",C.muted)
+      else
+        for i=1,math.min(#status.devices,math.max(0,hh-12)) do
+          local d=status.devices[i]
+          txt(x+3,line,tostring(d.category).."  "..tostring(d.shortAddress),C.green)
           line=line+1
         end
       end
