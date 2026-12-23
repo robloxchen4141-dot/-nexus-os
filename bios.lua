@@ -1,67 +1,80 @@
+-- NEXUS BIOS 2.0
+-- Filesystem boot manager for OpenOS.
+-- This file does not flash or modify the EEPROM.
 
 local component = require("component")
-local computer = require("computer")
 local event = require("event")
+local computer = require("computer")
+local filesystem = require("filesystem")
 
 local gpu = component.gpu
-local W, H = gpu.getResolution()
+if not gpu then error("NEXUS BIOS: GPU not found") end
 
+local W, H = gpu.getResolution()
 local C = {
-  bg = 0x080D18,
-  panel = 0x111D30,
-  blue = 0x00BFFF,
-  white = 0xFFFFFF,
-  gray = 0x91A4B8,
-  green = 0x36D399
+  bg = 0x07111F, panel = 0x10243A, cyan = 0x00D7FF,
+  white = 0xEAF6FF, muted = 0x8AA7BD, green = 0x42D392,
+  red = 0xFF657A, yellow = 0xFFD166
 }
 
 local function center(y, value, color)
-  gpu.setForeground(color)
+  value = tostring(value)
+  gpu.setForeground(color or C.white)
   gpu.setBackground(C.bg)
-  gpu.set(
-    math.floor((W - #value) / 2) + 1,
-    y,
-    value
-  )
+  gpu.set(math.max(1, math.floor((W - #value) / 2) + 1), y, value)
 end
 
-gpu.setBackground(C.bg)
-gpu.setForeground(C.white)
-gpu.fill(1, 1, W, H, " ")
+local function clear()
+  gpu.setBackground(C.bg)
+  gpu.setForeground(C.white)
+  gpu.fill(1, 1, W, H, " ")
+  gpu.setBackground(C.panel)
+  gpu.fill(1, 1, W, 3, " ")
+  gpu.setForeground(C.cyan)
+  gpu.set(2, 2, "NEXUS BIOS 2.0")
+  gpu.setForeground(C.muted)
+  gpu.set(math.max(1, W - 17), 2, "BOOT MANAGER")
+end
 
-gpu.setBackground(C.panel)
-gpu.fill(1, 1, W, 3, " ")
-
-gpu.setForeground(C.blue)
-gpu.set(3, 2, "NEXUS BIOS 1.0")
-
-gpu.setForeground(C.gray)
-gpu.set(W - 17, 2, "SYSTEM FIRMWARE")
-
-center(5, "N E X U S", C.blue)
-center(7, "POWER ON SELF TEST", C.white)
-
-center(10, "[ OK ] CPU DETECTED", C.green)
-center(11, "[ OK ] MEMORY CHECK", C.green)
-center(12, "[ OK ] GPU DETECTED", C.green)
-center(13, "[ OK ] DISPLAY READY", C.green)
-center(14, "[ OK ] AUDIO DEVICE", C.green)
-
-center(H - 4, "NEXUS SYSTEM FIRMWARE", C.gray)
-center(H - 2, "PRESS ENTER TO CONTINUE", C.blue)
-
-while true do
-  local name, _, _, _, key = event.pull("key_down")
-
-  if name == "key_down" and key == 28 then
-    break
+local function waitKey()
+  while true do
+    local _, _, _, key = event.pull("key_down")
+    if key then return key end
   end
 end
 
-gpu.setBackground(C.bg)
-gpu.fill(1, 1, W, H, " ")
-center(math.floor(H / 2), "NEXUS BIOS COMPLETE", C.green)
+local function status(label, ok)
+  center(7, (ok and "[ OK ] " or "[FAIL] ") .. label, ok and C.green or C.red)
+end
 
-os.sleep(2)
+local function boot()
+  clear()
+  center(5, "POWER ON SELF TEST", C.cyan)
+  status("GPU COMPONENT", component.isAvailable("gpu"))
+  status("SCREEN COMPONENT", component.isAvailable("screen"))
+  status("FILESYSTEM COMPONENT", component.isAvailable("filesystem"))
+  local desktop = "/home/nexus-os/system/desktop.lua"
+  local graphics = "/home/nexus-os/system/graphics.lua"
+  local ok = filesystem.exists(desktop) and filesystem.exists(graphics)
+  status("NEXUS SYSTEM FILES", ok)
+  if not ok then
+    center(H - 3, "SYSTEM FILES MISSING - RUN INSTALLER", C.yellow)
+    center(H - 1, "PRESS ENTER TO REBOOT", C.muted)
+    waitKey()
+    computer.shutdown(true)
+    return
+  end
+  center(H - 2, "STARTING NEXUS OS...", C.cyan)
+  os.sleep(1)
+  local success, err = pcall(dofile, desktop)
+  if not success then
+    clear()
+    center(6, "BOOT ERROR", C.red)
+    center(8, tostring(err):sub(1, math.max(1, W - 4)), C.white)
+    center(H - 2, "PRESS ENTER TO REBOOT", C.muted)
+    waitKey()
+    computer.shutdown(true)
+  end
+end
 
-dofile("/nexus/system/desktop.lua")
+boot()
