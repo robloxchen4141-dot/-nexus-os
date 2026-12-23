@@ -12,6 +12,7 @@ local gpu = component.gpu
 local running = true
 local activeWindow = nil
 local startOpen = false
+local hoverX, hoverY = -1, -1
 
 local apps = {
   "CONTROL CENTER",
@@ -47,7 +48,9 @@ end
 local function drawTaskbar(w, h)
   graphics.fill(1, h - 2, w, 3, C.panel)
   graphics.fill(1, h - 2, w, 1, C.panel2)
-  label(2, h - 1, "[ NEXUS ]", C.cyan, C.panel)
+  local startHover = hoverX >= 2 and hoverX <= 11 and hoverY == h - 1
+  if startHover then graphics.fill(1, h - 2, 12, 3, C.blue) end
+  label(2, h - 1, "[ NEXUS ]", startHover and C.white or C.cyan, startHover and C.blue or C.panel)
   label(13, h - 1, "SYSTEM ONLINE", C.green, C.panel)
   local clock = os.date("%H:%M")
   label(math.max(1, w - #clock - 1), h - 1, clock, C.white, C.panel)
@@ -87,9 +90,11 @@ local function drawDesktop()
     local x = mainX + col * (cardW + gap)
     local y = cardY + row * 4
     if y < h - 4 then
-      graphics.fill(x, y, cardW, 3, C.panel2)
-      label(x + 1, y, card[1], C.muted, C.panel2)
-      label(x + 1, y + 1, card[2], card[3], C.panel2)
+      local hovered = hoverX >= x and hoverX < x + cardW and hoverY >= y and hoverY < y + 3
+      local bg = hovered and C.blue or C.panel2
+      graphics.fill(x, y, cardW, 3, bg)
+      label(x + 1, y, card[1], hovered and C.white or C.muted, bg)
+      label(x + 1, y + 1, card[2], card[3], bg)
     end
   end
 
@@ -157,10 +162,18 @@ local function drawStart()
   graphics.fill(x, y, menuW, menuH, C.panel)
   graphics.fill(x, y, menuW, 1, C.cyan)
   label(x + 2, y, "NEXUS APPLICATIONS", C.white, C.cyan)
-  label(x + 2, y + 2, "1  Control Center", C.white)
-  label(x + 2, y + 3, "2  Hardware Monitor", C.white)
-  label(x + 2, y + 4, "3  About NEXUS", C.white)
-  label(x + 2, y + 5, "4  Exit Desktop", C.yellow)
+  local entries = {
+    {"1  Control Center", 2},
+    {"2  Hardware Monitor", 3},
+    {"3  About NEXUS", 4},
+    {"4  Exit Desktop", 5}
+  }
+  for _, item in ipairs(entries) do
+    local yy = y + item[2]
+    local hovered = hoverX >= x + 1 and hoverX < x + menuW - 1 and hoverY == yy
+    if hovered then graphics.fill(x + 1, yy, menuW - 2, 1, C.blue) end
+    label(x + 2, yy, item[1], item[2] == 5 and C.yellow or C.white, hovered and C.blue or C.panel)
+  end
 end
 
 local function render()
@@ -210,7 +223,14 @@ render()
 while running do
   local name, address, a, b = event.pull()
   if name == "touch" then
+    hoverX, hoverY = a, b
     handleTouch(a, b)
+    render()
+  elseif name == "mouse_move" or name == "mouseMove" or name == "move" or name == "drag" then
+    hoverX, hoverY = a, b
+    render()
+  elseif name == "drop" then
+    hoverX, hoverY = a, b
     render()
   elseif name == "key_down" then
     local key = b
