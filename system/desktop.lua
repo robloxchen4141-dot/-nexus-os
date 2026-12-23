@@ -2,9 +2,7 @@
 -- Responsive desktop for OpenComputers / OpenOS.
 
 local component = require("component")
-local computer = require("computer")
 local event = require("event")
-local unicode = require("unicode")
 
 local graphics = dofile("/home/nexus-os/system/graphics.lua")
 local C = graphics.colors()
@@ -12,7 +10,6 @@ local C = graphics.colors()
 local running = true
 local activeWindow = nil
 local startOpen = false
-local lastTouch = 0
 
 local apps = {
   {name = "CONTROL CENTER", id = "control"},
@@ -39,13 +36,11 @@ local function drawDesktop()
   graphics.text(math.max(1, w - 17), 2, "DESKTOP 2.0", C.muted, C.panel)
 
   centered(5, "WELCOME TO NEXUS OS", C.cyan)
-  centered(7, "A clean control space for your OpenComputers system", C.muted)
-
   local boxW = math.min(42, w - 4)
   local boxX = math.floor((w - boxW) / 2) + 1
-  local firstY = 10
+  local firstY = 7
   for i, app in ipairs(apps) do
-    graphics.button(boxX, firstY + (i - 1) * 2, boxW, "[ " .. app.name .. " ]", false)
+    graphics.button(boxX, firstY + (i - 1), boxW, "[ " .. app.name .. " ]", false)
   end
 
   graphics.fill(1, h - 2, w, 3, C.panel)
@@ -161,7 +156,7 @@ local function handleTouch(x, y)
   local boxW = math.min(42, w - 4)
   local boxX = math.floor((w - boxW) / 2) + 1
   for i = 1, #apps do
-    local row = 10 + (i - 1) * 2
+    local row = 7 + (i - 1)
     if y == row and x >= boxX and x <= boxX + boxW then
       openApp(i)
       return
@@ -176,7 +171,7 @@ while running do
     handleTouch(x, y)
     render()
   elseif name == "key_down" then
-    local key = x
+    local key = y -- key_down arguments: address, char, keycode
     if key == 1 then
       if activeWindow then activeWindow = nil
       elseif startOpen then startOpen = false
